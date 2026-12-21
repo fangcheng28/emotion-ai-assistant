@@ -1,0 +1,17 @@
+# Backend
+target/
+backend/target/
+*.log
+.env
+*.local
+application-local.yaml
+application-local.yml
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/

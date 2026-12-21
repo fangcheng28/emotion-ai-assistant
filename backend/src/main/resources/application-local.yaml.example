@@ -1,0 +1,9 @@
+# 复制本文件为 application-local.yaml 并填入你本机的真实配置
+spring:
+  datasource:
+    username: root
+    password: "your-mysql-password"
+
+app:
+  deepseek:
+    api-key: your-deepseek-api-key
