@@ -11,6 +11,9 @@ public class CreateRoleRequest {
     @Size(max = 50, message = "角色名称不能超过 50 个字符")
     private String name;
 
+    /** 预设标识或压缩后的 Base64 图片（可选） */
+    private String avatar;
+
     @NotBlank(message = "语气关键词不能为空")
     @Size(max = 100, message = "语气关键词不能超过 100 个字符")
     private String tone;

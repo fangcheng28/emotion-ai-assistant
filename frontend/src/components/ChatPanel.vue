@@ -12,16 +12,24 @@
         <el-select
           :model-value="session?.roleId"
           placeholder="选择 AI 角色"
-          style="width: 170px"
+          style="width: 196px"
           :disabled="!session || streaming"
           @change="handleRoleChange"
         >
+          <template #prefix>
+            <RoleAvatar v-if="currentRole" :role="currentRole" :size="20" radius="6px" />
+          </template>
           <el-option
             v-for="role in roles"
             :key="role.id"
             :label="role.name"
             :value="role.id"
-          />
+          >
+            <div class="role-option-row">
+              <RoleAvatar :role="role" :size="22" radius="7px" />
+              <span class="role-option-name">{{ role.name }}</span>
+            </div>
+          </el-option>
         </el-select>
       </div>
     </header>
@@ -33,7 +41,9 @@
       </div>
 
       <div v-else-if="messages.length === 0" class="welcome-box">
-        <div class="welcome-emoji">🌤️</div>
+        <div class="welcome-avatar-wrap">
+          <RoleAvatar :role="currentRole" :size="68" radius="22px" />
+        </div>
         <h3>你好呀，今天心情怎么样？</h3>
         <p>
           无论开心、委屈还是有点小焦虑，都可以放心告诉我。我会先感知你的情绪，再以
@@ -58,7 +68,18 @@
           class="message-row"
           :class="msg.sender === 'USER' ? 'is-user' : 'is-ai'"
         >
-          <div class="avatar">{{ msg.sender === 'USER' ? '我' : '☀' }}</div>
+          <div
+            v-if="msg.sender === 'USER'"
+            class="avatar"
+            :style="userAvatarStyle"
+          >
+            <img v-if="parsedUserAvatar.type === 'image'" :src="parsedUserAvatar.src" alt="我" />
+            <span v-else-if="parsedUserAvatar.type === 'preset'" class="avatar-emoji">
+              {{ parsedUserAvatar.emoji }}
+            </span>
+            <span v-else>我</span>
+          </div>
+          <RoleAvatar v-else :role="currentRole" :size="36" radius="12px" />
 
           <div class="bubble-col">
             <div class="bubble">
@@ -132,6 +153,8 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { listSessionMessagesApi, switchSessionRoleApi } from '@/api/session'
 import { streamChatApi } from '@/api/chat'
+import { parseAvatar } from '@/utils/avatar'
+import RoleAvatar from '@/components/RoleAvatar.vue'
 
 const props = defineProps({
   session: {
@@ -141,7 +164,20 @@ const props = defineProps({
   roles: {
     type: Array,
     default: () => []
+  },
+  user: {
+    type: Object,
+    default: null
   }
+})
+
+const parsedUserAvatar = computed(() => parseAvatar(props.user?.avatar))
+
+const userAvatarStyle = computed(() => {
+  if (parsedUserAvatar.value.type === 'preset') {
+    return { background: parsedUserAvatar.value.bg }
+  }
+  return {}
 })
 
 const emit = defineEmits(['session-updated', 'need-create-session'])
@@ -407,6 +443,18 @@ function scrollToBottom() {
   color: var(--text-secondary);
 }
 
+.role-option-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.role-option-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .messages-area {
   flex: 1;
   overflow-y: auto;
@@ -425,9 +473,11 @@ function scrollToBottom() {
   margin: 0 auto;
 }
 
-.welcome-emoji {
-  font-size: 46px;
-  margin-bottom: 12px;
+.welcome-avatar-wrap {
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .welcome-box h3 {
@@ -496,6 +546,18 @@ function scrollToBottom() {
   font-size: 14px;
   font-weight: 600;
   flex-shrink: 0;
+  overflow: hidden;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatar-emoji {
+  font-size: 18px;
+  line-height: 1;
 }
 
 .is-user .avatar {

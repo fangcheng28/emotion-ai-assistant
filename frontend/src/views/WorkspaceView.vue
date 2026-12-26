@@ -31,7 +31,11 @@
           <el-icon><DataLine /></el-icon>
           <span>情绪看板</span>
         </button>
-        <button class="nav-item" @click="roleDialogVisible = true">
+        <button
+          class="nav-item"
+          :class="{ active: activeView === 'roles' }"
+          @click="activeView = 'roles'"
+        >
           <el-icon><MagicStick /></el-icon>
           <span>角色工坊</span>
         </button>
@@ -69,14 +73,45 @@
       </div>
 
       <div class="sidebar-footer">
-        <div class="user-info">
-          <div class="user-avatar">{{ userInitial }}</div>
-          <div class="user-meta">
-            <strong>{{ user?.nickname || user?.username || '用户' }}</strong>
-            <small>@{{ user?.username }}</small>
+        <el-popover
+          v-model:visible="userMenuVisible"
+          placement="top-start"
+          trigger="click"
+          :width="236"
+          :offset="10"
+        >
+          <template #reference>
+            <button type="button" class="user-card-trigger">
+              <div class="user-info">
+                <div class="user-avatar" :style="userAvatarStyle">
+                  <img v-if="parsedUserAvatar.type === 'image'" :src="parsedUserAvatar.src" alt="用户头像" />
+                  <span v-else-if="parsedUserAvatar.type === 'preset'" class="avatar-emoji">
+                    {{ parsedUserAvatar.emoji }}
+                  </span>
+                  <span v-else>{{ userInitial }}</span>
+                </div>
+                <div class="user-meta">
+                  <strong>{{ user?.nickname || user?.username || '用户' }}</strong>
+                  <small>@{{ user?.username }}</small>
+                </div>
+              </div>
+            </button>
+          </template>
+
+          <div class="user-menu">
+            <button type="button" class="user-menu-item" @click="openSettingsDialog">
+              <el-icon><Setting /></el-icon>
+              <span>设置</span>
+            </button>
+            <button type="button" class="user-menu-item danger" @click="handleLogout">
+              <el-icon><SwitchButton /></el-icon>
+              <span>退出登录</span>
+            </button>
+            <div v-if="user?.showSignature && user?.signature" class="user-menu-signature">
+              {{ user.signature }}
+            </div>
           </div>
-        </div>
-        <el-button link type="info" @click="handleLogout">退出</el-button>
+        </el-popover>
       </div>
     </aside>
 
@@ -86,19 +121,26 @@
         v-show="activeView === 'chat'"
         :session="currentSession"
         :roles="roles"
+        :user="user"
         @session-updated="handleSessionUpdated"
         @need-create-session="handleAutoCreateSession"
       />
       <EmotionDashboard v-if="activeView === 'stats'" />
+      <RoleWorkshop
+        v-if="activeView === 'roles'"
+        :roles="roles"
+        :current-role-id="currentSession?.roleId ?? null"
+        @changed="loadRoles"
+        @select="handleSelectRoleFromWorkshop"
+      />
     </section>
 
-    <!-- 自定义角色弹窗 -->
-    <RoleManagerDialog
-      v-model:visible="roleDialogVisible"
-      :roles="roles"
-      :current-role-id="currentSession?.roleId ?? null"
-      @changed="loadRoles"
-      @select="handleSelectRoleFromDialog"
+    <!-- 个人设置弹窗 -->
+    <UserSettingsDialog
+      v-model:visible="settingsDialogVisible"
+      :user="user"
+      @profile-updated="handleProfileUpdated"
+      @credentials-updated="handleCredentialsUpdated"
     />
   </div>
 </template>
@@ -115,10 +157,12 @@ import {
   listSessionsApi,
   switchSessionRoleApi
 } from '@/api/session'
-import { clearAuth, getStoredUser, setStoredUser } from '@/utils/auth'
+import { clearAuth, getStoredUser, setLastUsername, setStoredUser } from '@/utils/auth'
+import { parseAvatar } from '@/utils/avatar'
 import ChatPanel from '@/components/ChatPanel.vue'
 import EmotionDashboard from '@/components/EmotionDashboard.vue'
-import RoleManagerDialog from '@/components/RoleManagerDialog.vue'
+import RoleWorkshop from '@/components/RoleWorkshop.vue'
+import UserSettingsDialog from '@/components/UserSettingsDialog.vue'
 
 const router = useRouter()
 const user = ref(getStoredUser())
@@ -126,7 +170,8 @@ const roles = ref([])
 const sessions = ref([])
 const currentSessionId = ref(null)
 const activeView = ref('chat')
-const roleDialogVisible = ref(false)
+const userMenuVisible = ref(false)
+const settingsDialogVisible = ref(false)
 
 const currentSession = computed(() =>
   sessions.value.find((s) => s.id === currentSessionId.value) || null
@@ -135,6 +180,15 @@ const currentSession = computed(() =>
 const userInitial = computed(() => {
   const name = user.value?.nickname || user.value?.username || 'U'
   return name.slice(0, 1).toUpperCase()
+})
+
+const parsedUserAvatar = computed(() => parseAvatar(user.value?.avatar))
+
+const userAvatarStyle = computed(() => {
+  if (parsedUserAvatar.value.type === 'preset') {
+    return { background: parsedUserAvatar.value.bg }
+  }
+  return {}
 })
 
 onMounted(async () => {
@@ -148,7 +202,13 @@ async function loadUser() {
 }
 
 async function loadRoles() {
-  roles.value = (await listRolesApi()) || []
+  const list = (await listRolesApi()) || []
+  roles.value = list
+  const roleMap = new Map(list.map((r) => [r.id, r.name]))
+  sessions.value = sessions.value.map((s) => {
+    const latestName = roleMap.get(s.roleId)
+    return latestName && latestName !== s.roleName ? { ...s, roleName: latestName } : s
+  })
 }
 
 async function loadSessions() {
@@ -198,11 +258,13 @@ async function handleDeleteSession(id) {
   ElMessage.success('会话已删除')
 }
 
-async function handleSelectRoleFromDialog(role) {
+async function handleSelectRoleFromWorkshop(role) {
   if (currentSession.value) {
-    const updated = await switchSessionRoleApi(currentSession.value.id, role.id)
-    handleSessionUpdated(updated)
-    ElMessage.success(`已切换为「${role.name}」`)
+    if (currentSession.value.roleId !== role.id) {
+      const updated = await switchSessionRoleApi(currentSession.value.id, role.id)
+      handleSessionUpdated(updated)
+      ElMessage.success(`已切换为「${role.name}」`)
+    }
   } else {
     const created = await createSessionApi({ roleId: role.id })
     sessions.value.unshift(created)
@@ -210,10 +272,29 @@ async function handleSelectRoleFromDialog(role) {
     ElMessage.success(`已使用「${role.name}」开启新对话`)
   }
   activeView.value = 'chat'
-  roleDialogVisible.value = false
+}
+
+function openSettingsDialog() {
+  userMenuVisible.value = false
+  settingsDialogVisible.value = true
+}
+
+function handleProfileUpdated(updatedUser) {
+  user.value = updatedUser
+  setStoredUser(updatedUser)
+}
+
+function handleCredentialsUpdated(latestUsername) {
+  userMenuVisible.value = false
+  setLastUsername(latestUsername || user.value?.username || '')
+  clearAuth()
+  ElMessage.success('登录信息已更新，请重新登录')
+  router.replace('/login')
 }
 
 function handleLogout() {
+  userMenuVisible.value = false
+  setLastUsername(user.value?.username || '')
   clearAuth()
   ElMessage.success('已退出登录')
   router.replace('/login')
@@ -389,11 +470,23 @@ function handleLogout() {
 
 .sidebar-footer {
   margin-top: 12px;
-  padding-top: 12px;
+  padding-top: 10px;
   border-top: 1px solid var(--border-soft);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+}
+
+.user-card-trigger {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 6px 8px;
+  border-radius: 12px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.18s ease;
+}
+
+.user-card-trigger:hover {
+  background: rgba(255, 253, 249, 0.78);
 }
 
 .user-info {
@@ -415,6 +508,60 @@ function handleLogout() {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  overflow: hidden;
+}
+
+.user-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatar-emoji {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.user-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.user-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.user-menu-item:hover {
+  background: var(--bg-page);
+}
+
+.user-menu-item.danger:hover {
+  background: #fff2f0;
+  color: #e5534b;
+}
+
+.user-menu-signature {
+  margin-top: 4px;
+  padding: 8px 10px 4px;
+  border-top: 1px solid var(--border-soft);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .user-meta {

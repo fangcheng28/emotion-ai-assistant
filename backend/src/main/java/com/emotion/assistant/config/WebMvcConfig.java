@@ -19,7 +19,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .excludePathPatterns(
                         "/api/health",
                         "/api/auth/login",
-                        "/api/auth/register"
+                        "/api/auth/register",
+                        "/api/auth/forgot-password/code",
+                        "/api/auth/forgot-password/reset"
                 );
     }
 

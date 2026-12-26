@@ -20,6 +20,12 @@ public class User {
 
     private String nickname;
 
+    private String avatar;
+
+    private String signature;
+
+    private Boolean showSignature;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;

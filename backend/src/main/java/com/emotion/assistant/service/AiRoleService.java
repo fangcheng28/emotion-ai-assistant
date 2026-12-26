@@ -1,6 +1,7 @@
 package com.emotion.assistant.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.emotion.assistant.common.BusinessException;
 import com.emotion.assistant.dto.CreateRoleRequest;
 import com.emotion.assistant.entity.AiRole;
@@ -32,6 +33,7 @@ public class AiRoleService {
         AiRole role = new AiRole();
         role.setUserId(userId);
         role.setName(request.getName().trim());
+        role.setAvatar(normalizeAvatar(request.getAvatar()));
         role.setTone(request.getTone().trim());
         role.setDescription(request.getDescription() != null ? request.getDescription().trim() : "");
         role.setSystemPrompt(request.getSystemPrompt().trim());
@@ -39,6 +41,54 @@ public class AiRoleService {
         role.setCreatedAt(LocalDateTime.now());
         aiRoleMapper.insert(role);
         return role;
+    }
+
+    public AiRole updateRole(Long userId, Long roleId, CreateRoleRequest request) {
+        AiRole existing = aiRoleMapper.selectById(roleId);
+        if (existing == null) {
+            throw new BusinessException(404, "角色不存在");
+        }
+        if (existing.getUserId() == null) {
+            throw new BusinessException(403, "系统预设角色不可修改");
+        }
+        if (!Objects.equals(existing.getUserId(), userId)) {
+            throw new BusinessException(403, "无权修改他人创建的角色");
+        }
+
+        String name = request.getName().trim();
+        String avatar = normalizeAvatar(request.getAvatar());
+        String tone = request.getTone().trim();
+        String description = request.getDescription() != null ? request.getDescription().trim() : "";
+        String systemPrompt = request.getSystemPrompt().trim();
+
+        aiRoleMapper.update(null, new LambdaUpdateWrapper<AiRole>()
+                .eq(AiRole::getId, roleId)
+                .set(AiRole::getName, name)
+                .set(AiRole::getAvatar, avatar)
+                .set(AiRole::getTone, tone)
+                .set(AiRole::getDescription, description)
+                .set(AiRole::getSystemPrompt, systemPrompt));
+
+        existing.setName(name);
+        existing.setAvatar(avatar);
+        existing.setTone(tone);
+        existing.setDescription(description);
+        existing.setSystemPrompt(systemPrompt);
+        return existing;
+    }
+
+    private String normalizeAvatar(String avatar) {
+        if (avatar == null) {
+            return null;
+        }
+        String trimmed = avatar.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.length() > 1_500_000) {
+            throw new BusinessException(400, "头像图片过大，请重新选择图片");
+        }
+        return trimmed;
     }
 
     public void deleteRole(Long userId, Long roleId) {

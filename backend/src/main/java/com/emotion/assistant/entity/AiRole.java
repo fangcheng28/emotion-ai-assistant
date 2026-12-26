@@ -19,6 +19,8 @@ public class AiRole {
 
     private String name;
 
+    private String avatar;
+
     private String tone;
 
     private String description;

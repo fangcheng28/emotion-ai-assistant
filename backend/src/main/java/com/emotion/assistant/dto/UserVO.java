@@ -11,6 +11,9 @@ public class UserVO {
     private Long id;
     private String username;
     private String nickname;
+    private String avatar;
+    private String signature;
+    private Boolean showSignature;
     private LocalDateTime createdAt;
 
     public static UserVO from(User user) {
@@ -18,6 +21,9 @@ public class UserVO {
         vo.setId(user.getId());
         vo.setUsername(user.getUsername());
         vo.setNickname(user.getNickname());
+        vo.setAvatar(user.getAvatar());
+        vo.setSignature(user.getSignature());
+        vo.setShowSignature(Boolean.TRUE.equals(user.getShowSignature()));
         vo.setCreatedAt(user.getCreatedAt());
         return vo;
     }
